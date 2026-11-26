@@ -27,7 +27,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tracing-appender = "0.2.5"
 rustls = { version = "0.23", features = ["ring"] }
 moka = { version = "0.12", features = ["sync"] }
-rig-core = { version = "0.37", default-features = false, features = ["rustls"] }
+rig = { version = "0.47", default-features = false, features = [
+    "rustls",
+    "agent",
+    "reqwest",
+] }
 paste = "1.0.15"
 mimalloc = "0.1.52"
 regex = "1.12"

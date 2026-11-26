@@ -11,11 +11,8 @@ use std::{
 };
 
 use builders::{ActionRowBuilder, TextDisplayBuilder};
-use rig_core::{
-    client::CompletionClient as _,
-    completion::Prompt,
-    providers::gemini::{Client as GeminiClient, completion::GEMINI_2_5_FLASH},
-};
+use rig::{prelude::*, providers::gemini::completion::GenerateContent};
+use rig::{providers::gemini::Gemini, run::PromptError};
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 use twilight_http::request::channel::reaction::RequestReactionType;
@@ -39,10 +36,12 @@ use crate::{
     },
 };
 
+const CHATBOT_MODEL: &str = "gemini-3.5-flash-lite";
+
 /// The chatbot service for the support server.
 pub struct ChatbotService {
     /// The Gemini client.
-    client: GeminiClient,
+    client: Model<GenerateContent>,
     is_processing: AtomicBool,
     last_ratelimit_alert_at: Mutex<u64>,
 }
@@ -58,8 +57,7 @@ impl ChatbotService {
 
     pub fn new() -> Self {
         Self {
-            client: GeminiClient::new(&Config::get().gemini_key)
-                .expect("Failed to create the chatbot client"),
+            client: Gemini::new(&Config::get().gemini_key).completion(CHATBOT_MODEL),
             is_processing: AtomicBool::new(false),
             last_ratelimit_alert_at: Mutex::new(0),
         }
@@ -214,17 +212,16 @@ impl ChatbotService {
             has_been_called: AtomicBool::new(false),
         };
 
-        let agent = self
-            .client
-            .agent(GEMINI_2_5_FLASH)
+        let agent = AgentBuilder::new(self.client.clone())
             .preamble(&system_prompt)
             .tool(tool)
+            .default_max_turns(2)
             .build();
 
         let user_text = format!("@{}: {}", msg.author.name, msg.content);
 
         let response = match agent.prompt(user_text.as_str()).await {
-            Ok(r) => r,
+            Ok(r) => r.output(),
             Err(e) => return self.handle_api_error(e, msg, app).await,
         };
 
@@ -237,7 +234,7 @@ impl ChatbotService {
 
     async fn handle_api_error(
         &self,
-        err: rig_core::completion::PromptError,
+        err: PromptError,
         msg: &Message,
         app: &Arc<App>,
     ) -> anyhow::Result<()> {
