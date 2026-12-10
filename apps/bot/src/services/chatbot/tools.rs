@@ -1,9 +1,9 @@
 //! Tools for the chatbot.
 //! Currently there is only one: `fetch_docs` to fetch the docs content.
 
-use rig_core::{completion::ToolDefinition, tool::Tool};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use rig::tool::{Tool, ToolContext, ToolOutput};
+use serde::Deserialize;
+use serde_json::{Value, json};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -23,11 +23,6 @@ use crate::{
 #[derive(Deserialize)]
 pub struct FetchDocsArgs {
     pub url: String,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct FetchDocsOutput {
-    pub text: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,33 +47,39 @@ pub struct FetchDocsTool {
 impl Tool for FetchDocsTool {
     const NAME: &'static str = "fetch_docs";
 
-    type Error = FetchDocsError;
     type Args = FetchDocsArgs;
-    type Output = FetchDocsOutput;
+    type Output = ToolOutput;
+    type Error = FetchDocsError;
 
-    async fn definition(&self, _prompt: String) -> ToolDefinition {
-        ToolDefinition {
-            name: Self::NAME.to_string(),
-            description: "Get the raw MDX of a page from the Orion documentation website."
-                .to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": format!("The URL of the page to get. ('{}' followed by the path, like /fr/...)", Config::DOCS_URL)
-                    }
-                },
-                "required": ["url"]
-            }),
-        }
+    fn description(&self) -> String {
+        "Get the raw MDX of a page from the Orion documentation website.".to_string()
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": format!(
+                        "The URL of the page to get. ('{}' followed by the path, like /fr/...)",
+                        Config::DOCS_URL
+                    )
+                }
+            },
+            "required": ["url"]
+        })
+    }
+
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         if self.has_been_called.swap(true, Ordering::Relaxed) {
             return Err(FetchDocsError(
                 "You have already fetched documentation during this turn. Read the data you just retrieved to formulate your answer, do not call this tool again."
-                .into()
+                    .into(),
             ));
         }
 
@@ -117,7 +118,6 @@ impl Tool for FetchDocsTool {
             .await
             .map_err(|_| FetchDocsError("Could not parse reading indicator response.".into()))?;
 
-        // Lock the mutex
         *self.source_page.lock().await = Some(SourcePage {
             name: page.name.clone(),
             url: page.url.clone(),
@@ -132,6 +132,6 @@ impl Tool for FetchDocsTool {
             .await
             .map_err(|_| FetchDocsError("Could not parse the documentation content.".into()))?;
 
-        Ok(FetchDocsOutput { text })
+        Ok(ToolOutput::json(json!({ "text": text })))
     }
 }
