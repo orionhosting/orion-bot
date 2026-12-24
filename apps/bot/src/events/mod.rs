@@ -28,7 +28,7 @@ pub async fn handle_event(app: Arc<App>, _shard_id: ShardId, event: &GatewayDisp
 
     trace(operation, async {
         if let Err(e) = dispatch(app, event).await {
-            error!("event handler error: {e:#}");
+            error!("Event handler error: {e:#}");
         }
     })
     .await;

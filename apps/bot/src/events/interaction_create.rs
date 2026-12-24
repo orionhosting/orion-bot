@@ -68,7 +68,9 @@ async fn handle_command(app: Arc<App>, ctx: SlashContext<'_>) {
 
     tokio::spawn(
         async move {
-            let _ = logger.send_log(message).await;
+            if let Err(e) = logger.send_log(message).await {
+                error!(error = %e, "Failed to send remote log");
+            }
         }
         .in_current_span(),
     );
