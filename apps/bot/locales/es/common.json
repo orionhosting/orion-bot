@@ -1,8 +1,14 @@
 {
-    "errors.err_unknown": "Ocurrió un error desconocido.",
-    "errors.err_menu_owner": "¡No puedes interactuar con este menú!",
-    "commands.no_description": "Sin descripción",
-    "commands.categories.informations": "Información",
+    "errors": {
+        "err_unknown": "Ocurrió un error desconocido.",
+        "err_menu_owner": "¡No puedes interactuar con este menú!"
+    },
+    "commands": {
+        "no_description": "Sin descripción",
+        "categories": {
+            "informations": "Información"
+        }
+    },
     "dashboard": "Panel de control",
     "panel": "Panel",
     "documentation": "Documentación",

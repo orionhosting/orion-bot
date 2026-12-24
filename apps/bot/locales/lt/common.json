@@ -1,8 +1,14 @@
 {
-    "errors.err_unknown": "Įvyko nežinoma klaida.",
-    "errors.err_menu_owner": "Negalite sąveikauti su šiuo meniu!",
-    "commands.no_description": "Nėra aprašymo",
-    "commands.categories.informations": "Informacija",
+    "errors": {
+        "err_unknown": "Įvyko nežinoma klaida.",
+        "err_menu_owner": "Negalite sąveikauti su šiuo meniu!"
+    },
+    "commands": {
+        "no_description": "Nėra aprašymo",
+        "categories": {
+            "informations": "Informacija"
+        }
+    },
     "dashboard": "Valdymo skydelis",
     "panel": "Valdymo skydelis",
     "documentation": "Dokumentacija",
