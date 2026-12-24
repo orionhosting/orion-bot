@@ -4,6 +4,7 @@ mod palette;
 use std::fmt;
 
 pub use emojis::Emojis;
+use oxicord_snowflake::{ChannelId, GuildId, UserId, WebhookId};
 pub use palette::Palette;
 
 use serde::Deserialize;
@@ -17,10 +18,10 @@ pub struct Config {
     pub orion_api_token: String,
     pub gemini_key: String,
     pub discord_token: String,
-    pub support_guild_id: u64,
-    pub status_channel_id: u64,
-    pub chatbot_channel_id: u64,
-    pub logs_webhook_id: u64,
+    pub support_guild_id: GuildId,
+    pub status_channel_id: ChannelId,
+    pub chatbot_channel_id: ChannelId,
+    pub logs_webhook_id: WebhookId,
     pub logs_webhook_token: String,
 }
 
@@ -71,7 +72,7 @@ impl Config {
     }
 
     /// Checks if the user is an owner.
-    pub fn is_bot_owner(id: u64) -> bool {
-        Config::OWNER_IDS.contains(&id)
+    pub fn is_bot_owner(id: UserId) -> bool {
+        Config::OWNER_IDS.contains(&id.get())
     }
 }

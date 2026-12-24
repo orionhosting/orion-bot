@@ -1,4 +1,4 @@
-use twilight_model::id::{Id, marker::EmojiMarker};
+use oxicord_snowflake::EmojiId;
 
 /// A macro to generate the development & production emojis.
 macro_rules! emojis {
@@ -18,9 +18,7 @@ macro_rules! emojis {
                 );
 
                 #[allow(dead_code)]
-                pub const [<$name _ID>]: u64 = $debug_id;
-                #[allow(dead_code)]
-                pub const [<$name _EID>]: Id<EmojiMarker> = Id::new($debug_id);
+                pub const [<$name _EID>]: EmojiId = EmojiId::new($debug_id);
             }
 
             #[cfg(not(debug_assertions))]
@@ -32,8 +30,7 @@ macro_rules! emojis {
                     ">"
                 );
 
-                pub const [<$name _ID>]: u64 = $release_id;
-                pub const [<$name _EID>]: Id<EmojiMarker> = Id::new($release_id);
+                pub const [<$name _EID>]: EmojiId = EmojiId::new($release_id);
             }
         )*
     };
