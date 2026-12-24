@@ -1,22 +1,46 @@
-pub mod interaction_create;
-pub mod message_create;
-pub mod ready;
-
 use std::sync::Arc;
 
 use anyhow::Result;
-use twilight_gateway::Event;
+use oxicord_api_types::v10::gateway::GatewayDispatchEvent;
+use oxicord_gateway::{EventFilter, GatewayDispatchData, ShardId};
+use tracing::error;
 
-use crate::{app::App, events};
+use crate::{app::App, telemetry::trace};
+
+mod interaction_create;
+mod message_create;
+mod ready;
+
+pub const ALLOWED_GATEWAY_EVENTS: EventFilter = EventFilter::of(&[
+    GatewayDispatchEvent::Ready,
+    GatewayDispatchEvent::IntegrationCreate,
+    GatewayDispatchEvent::MessageCreate,
+]);
 
 /// Handle a Discord gateway event.
-pub async fn handle_event(app: Arc<App>, event: Event) -> Result<()> {
-    match event {
-        Event::Ready(ready) => events::ready::handle(app, ready).await,
-        Event::InteractionCreate(interaction) => {
-            events::interaction_create::handle(app, interaction.0).await
+pub async fn handle_event(app: Arc<App>, _shard_id: ShardId, event: &GatewayDispatchData) {
+    let operation = match event {
+        GatewayDispatchData::Ready(_) => "ready",
+        GatewayDispatchData::InteractionCreate(_) => "interaction_create",
+        GatewayDispatchData::MessageCreate(_) => "message_create",
+        _ => return,
+    };
+
+    trace(operation, async {
+        if let Err(e) = dispatch(app, event).await {
+            error!("event handler error: {e:#}");
         }
-        Event::MessageCreate(message) => events::message_create::handle(app, message.0).await,
+    })
+    .await;
+}
+
+async fn dispatch(app: Arc<App>, event: &GatewayDispatchData) -> Result<()> {
+    match event {
+        GatewayDispatchData::Ready(event) => ready::handle(app, event).await,
+        GatewayDispatchData::InteractionCreate(interaction) => {
+            interaction_create::handle(app, interaction).await
+        }
+        GatewayDispatchData::MessageCreate(event) => message_create::handle(app, event).await,
         _ => Ok(()),
     }
 }

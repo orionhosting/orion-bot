@@ -1,211 +1,198 @@
 use std::sync::Arc;
 
+use crate::framework::CommandError;
 use anyhow::Result;
-use framework::commands::{CommandError, Reply};
+use oxicord::interactions::{AutocompleteContext, MessageComponentContext, SlashContext};
+use oxicord_api_types::v10::interactions::{
+    ApiInteraction, InteractionResponseType, InteractionType, RestCreateInteractionResponseBody,
+    RestInteractionResponseMessage,
+};
+use oxicord_builders::EmbedBuilder;
 use rust_intl::{t, t_ns};
-use tracing::{error, info, warn};
-use twilight_model::application::interaction::{Interaction, InteractionData, InteractionType};
-use twilight_util::builder::embed::EmbedBuilder;
+use tracing::{Instrument, error, info, warn};
 
 use crate::{
+    Locale,
     app::App,
     config::{Config, Emojis, Palette},
-    context::CommandContext,
+    localization::from_discord_locale,
 };
 
-pub async fn handle(app: Arc<App>, interaction: Interaction) -> Result<()> {
+pub async fn handle(app: Arc<App>, interaction: &ApiInteraction) -> Result<()> {
+    let api = &app.api.clone();
+
     match interaction.kind {
-        InteractionType::ApplicationCommand => handle_command(app, interaction).await,
-        InteractionType::ApplicationCommandAutocomplete => {
-            handle_autocomplete(app, interaction).await
+        InteractionType::ApplicationCommand => {
+            handle_command(app, SlashContext::new(interaction, api)?).await
         }
-        InteractionType::MessageComponent => handle_component(app, interaction).await,
+        InteractionType::ApplicationCommandAutocomplete => {
+            handle_autocomplete(app, AutocompleteContext::new(interaction, api)?).await
+        }
+        InteractionType::MessageComponent => {
+            handle_component(app, MessageComponentContext::new(interaction, api)?).await
+        }
         _ => {}
     }
 
     Ok(())
 }
 
-async fn handle_command(app: Arc<App>, interaction: Interaction) {
-    let Some(command_name) = interaction.data.as_ref().map(|d| match d {
-        InteractionData::ApplicationCommand(d) => d.name.clone(),
-        _ => String::new(),
-    }) else {
-        return;
-    };
-
+/// Handle a slash interaction.
+async fn handle_command(app: Arc<App>, ctx: SlashContext<'_>) {
+    let command_name = ctx.command_name();
     info!(
         command = %command_name,
-        user_id = ?interaction.author_id().map(|v| v.get()),
-        guild_id = ?interaction.guild_id,
+        user_id = ?ctx.user.id,
+        guild_id = ?ctx.guild_id(),
         "Slash command",
     );
 
-    let cmd_ctx = CommandContext::new(
-        app.clone(),
-        app.discord.clone(),
-        app.application_id,
-        &interaction,
-    );
-
-    let command = match app.commands.get(&command_name) {
-        Some(c) => c,
-        None => {
-            warn!("Unknown command: {command_name}");
-            send_error_response(
-                &cmd_ctx,
-                &CommandError::Message(format!("Unknown command: `{command_name}`"), true),
-            )
-            .await;
-            return;
-        }
+    let Some(command) = app.commands.get(&command_name) else {
+        warn!("Unknown command: {command_name}");
+        let err = CommandError::UnknownCommand(command_name.to_string());
+        send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &err).await;
+        return;
     };
 
-    if command.meta().owner_only
-        && !interaction
-            .author_id()
-            .is_some_and(|id| Config::is_bot_owner(id.get()))
-    {
-        send_error_response(&cmd_ctx, &CommandError::NotOwner).await;
+    if command.meta().owner_only && !Config::is_bot_owner(ctx.user_id()) {
+        let err = CommandError::NotOwner;
+        send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &err).await;
         return;
     }
 
-    let user = cmd_ctx.user();
     let logger = app.remote_logger.clone();
-    let message = format!("`{} ({})` has used `/{}`", user.name, user.id, command_name);
+    let message = format!(
+        "`{} ({})` has used `/{}`",
+        ctx.user.username, ctx.user.id, command_name
+    );
 
-    tokio::spawn(async move {
-        let _ = logger.send_log(message).await;
-    });
+    tokio::spawn(
+        async move {
+            let _ = logger.send_log(message).await;
+        }
+        .in_current_span(),
+    );
 
-    if let Err(e) = command.handle_command(&cmd_ctx).await {
+    if let Err(e) = command.handle_command(app.clone(), &ctx).await {
         error!(command = %command_name, error = %e, "Command execution failed");
-        send_error_response(&cmd_ctx, &e).await;
+        send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &e).await;
     }
 }
 
 /// Handle an autocomplete interaction.
-async fn handle_autocomplete(app: Arc<App>, interaction: Interaction) {
-    let Some(command_name) = interaction.data.as_ref().map(|d| match d {
-        InteractionData::ApplicationCommand(d) => d.name.clone(),
-        _ => String::new(),
-    }) else {
+async fn handle_autocomplete(app: Arc<App>, ctx: AutocompleteContext<'_>) {
+    let command_name = ctx.command_name();
+
+    let Some(command) = app.commands.get(&command_name) else {
         return;
     };
 
-    let command = match app.commands.get(&command_name) {
-        Some(c) => c,
-        None => return,
-    };
-
-    let cmd_ctx = CommandContext::new(
-        app.clone(),
-        app.discord.clone(),
-        app.application_id,
-        &interaction,
-    );
-
-    if let Err(e) = command.handle_autocomplete(&cmd_ctx).await {
+    if let Err(e) = command.handle_autocomplete(app, &ctx).await {
         error!(command = %command_name, error = %e, "Autocomplete failed");
     }
 }
 
 /// Handle a component interaction.
-async fn handle_component(app: Arc<App>, interaction: Interaction) {
-    let Some(custom_id) = interaction.data.as_ref().and_then(|d| match d {
-        InteractionData::MessageComponent(d) => Some(d.custom_id.clone()),
-        _ => None,
-    }) else {
-        return;
-    };
-
+async fn handle_component(app: Arc<App>, ctx: MessageComponentContext<'_>) {
+    let custom_id = ctx.custom_id();
     let command_name = match custom_id.split_once('-') {
         Some((cmd, _)) => cmd,
-        None => custom_id.as_str(),
+        None => custom_id,
     };
 
-    let command = match app.commands.get(command_name) {
-        Some(c) => c,
-        None => {
-            warn!("Unknown command for component interaction: {command_name}");
-            return;
-        }
+    let Some(command) = app.commands.get(command_name) else {
+        warn!("Unknown command for component interaction: {command_name}");
+        return;
     };
 
     info!(
         command = %command_name,
         custom_id = %custom_id,
-        user_id = ?interaction.author_id().map(|v| v.get()),
+        user_id = ?ctx.user_id(),
         "Component interaction",
     );
 
-    let cmd_ctx = CommandContext::new(
-        app.clone(),
-        app.discord.clone(),
-        app.application_id,
-        &interaction,
-    );
-
-    if command.meta().owner_only
-        && !interaction
-            .author_id()
-            .is_some_and(|id| Config::is_bot_owner(id.get()))
-    {
-        // TODO: depending of the interaction, response should be handled differently
-        // send_error_response(&cmd_ctx, &CommandError::NotOwner).await;
+    // Owner check
+    if command.meta().owner_only && !Config::is_bot_owner(ctx.user_id()) {
+        let err = CommandError::NotOwner;
+        send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &err).await;
         return;
     }
 
-    if let Err(e) = command.handle_component(&cmd_ctx).await {
+    if let Err(e) = command.handle_component(app.clone(), &ctx).await {
         error!(command = %command_name, error = %e, "Component interaction failed");
-        send_error_response(&cmd_ctx, &e).await;
+        send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &e).await;
     }
 }
 
 /// Send an ephemeral error reply.
-#[t_ns(namespace = "events.interactionCreate")]
-async fn send_error_response(ctx: &CommandContext<'_>, err: &CommandError) {
+#[t_ns(namespace = "events.interaction_create")]
+async fn send_error_response(
+    app: &App,
+    interaction: &ApiInteraction,
+    has_responded: bool,
+    err: &CommandError,
+) {
     warn!("Command error: {:?}", err);
 
-    match err {
-        CommandError::Anyhow(_) => {
-            let logger = ctx.app.remote_logger.clone();
-            let message = "A command error occurred, check the logs";
-            tokio::spawn(async move {
-                // TODO: dont ignore result
-                let _ = logger.send_warning(message).await;
-            });
-        }
-        _ => {
-            // User error
-        }
+    // Real errors are sent to the logs channel
+    if !matches!(
+        err,
+        CommandError::NotOwner | CommandError::UnknownCommand(_)
+    ) {
+        let logger = app.remote_logger.clone();
+        tokio::spawn(
+            async move {
+                if let Err(e) = logger
+                    .send_warning("A command error occurred, check the logs")
+                    .await
+                {
+                    error!(error = %e, "Failed to send remote warning");
+                }
+            }
+            .in_current_span(),
+        );
     }
 
+    let locale = interaction
+        .locale
+        .as_deref()
+        .map_or(Locale::DEFAULT, from_discord_locale);
+
     let content = match err {
-        CommandError::Permission(_msg) => "Missing Permissions!".into(),
-        CommandError::NotOwner => t!("err_missing_permissions"),
-        CommandError::Message(msg, _edit) => msg.clone(),
-        CommandError::Anyhow(_) => t!("/common.errors.err_unknown"),
+        CommandError::NotOwner => t!(locale, "err_missing_permissions"),
+        CommandError::UnknownCommand(_) => err.to_string(),
+        _ => t!(locale, "/common.errors.err_unknown"),
     };
 
-    let content = format!("{} {content}", Emojis::WARN);
-
-    let reply = Reply::new()
-        .embed(
+    let message = RestInteractionResponseMessage::new()
+        .embeds(vec![
             EmbedBuilder::new()
-                .color(Palette::RED.int)
-                .description(content)
+                .color(Palette::DANGER.int)
+                .description(format!("{} {content}", Emojis::WARN))
                 .build(),
-        )
+        ])
         .ephemeral(true);
 
-    let value = if ctx.has_sent_initial_response() {
-        ctx.follow_up(reply).await.map(|_| ())
+    let result = if has_responded {
+        app.api
+            .create_interaction_followup(interaction.application_id, &interaction.token, message)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)
     } else {
-        ctx.reply(reply).await.map(|_| ())
+        let body = RestCreateInteractionResponseBody::new(
+            InteractionResponseType::ChannelMessageWithSource,
+        )
+        .data(message);
+        app.api
+            .create_interaction_response(interaction.id, &interaction.token, body)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)
     };
 
-    if let Err(e) = value {
+    if let Err(e) = result {
         error!(error = %e, "Failed to send error response");
     }
 }
