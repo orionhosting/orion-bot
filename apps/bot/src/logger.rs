@@ -1,14 +1,25 @@
 use std::panic;
 
-use tracing_appender::non_blocking::WorkerGuard;
+use tracing_appender::{
+    non_blocking::{NonBlockingBuilder, WorkerGuard},
+    rolling::{RollingFileAppender, Rotation},
+};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 /// Initializes the logger and panic hook.
 ///
 /// The WorkerGuard must be kept alive otherwise not logs will be written in the files.
 pub fn init_logger() -> WorkerGuard {
-    let file_appender = tracing_appender::rolling::daily("logs", "app.log");
-    let (non_blocking_appender, guard) = tracing_appender::non_blocking(file_appender);
+    let file_appender = RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix("app.log")
+        .max_log_files(7)
+        .build("logs")
+        .expect("Failed to create the log file");
+    // Reduce the default allocated queue to 1024 only
+    let (non_blocking_appender, guard) = NonBlockingBuilder::default()
+        .buffered_lines_limit(1024)
+        .finish(file_appender);
 
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
