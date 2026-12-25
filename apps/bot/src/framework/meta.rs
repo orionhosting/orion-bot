@@ -120,7 +120,7 @@ impl CommandMetaBuilder {
             contexts: self.contexts,
             guilds: self
                 .guilds
-                .map(|vec| vec.into_iter().map(|id| GuildId::new(id)).collect()),
+                .map(|vec| vec.into_iter().map(GuildId::new).collect()),
             owner_only: self.owner_only,
             options: self.options,
         }

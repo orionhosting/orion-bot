@@ -12,6 +12,8 @@ mod message_create;
 mod ready;
 
 pub const ALLOWED_GATEWAY_EVENTS: EventFilter = EventFilter::of(&[
+    GatewayDispatchEvent::GuildCreate,
+    GatewayDispatchEvent::GuildDelete,
     GatewayDispatchEvent::Ready,
     GatewayDispatchEvent::InteractionCreate,
     GatewayDispatchEvent::MessageCreate,

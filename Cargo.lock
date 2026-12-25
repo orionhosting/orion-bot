@@ -16,6 +16,7 @@ checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -718,7 +719,6 @@ dependencies = [
  "axum",
  "dotenvy",
  "envy",
- "framework",
  "mimalloc",
  "moka",
  "orion-api",
@@ -730,7 +730,10 @@ dependencies = [
  "oxicord_gateway",
  "oxicord_rest",
  "oxicord_snowflake",
+ "oxicord_utils",
  "paste",
+ "rand 0.9.5",
+ "rate-limiter",
  "regex",
  "reqwest 0.12.28",
  "rig",
@@ -2006,7 +2009,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2115,7 +2118,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2255,15 +2258,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "float-cmp"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b09cf3155332e944990140d967ff5eceb70df778b34f77d8075db46e4704e6d8"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2298,19 +2292,6 @@ checksum = "8835f84f38484cc86f110a805655697908257fb9a7af005234060891557198e9"
 dependencies = [
  "nonempty",
  "thiserror 1.0.69",
-]
-
-[[package]]
-name = "framework"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "oxicord",
- "oxicord_api_types",
- "oxicord_builders",
- "oxicord_snowflake",
- "tracing",
 ]
 
 [[package]]
@@ -2578,16 +2559,6 @@ dependencies = [
  "crunchy",
  "num-traits",
  "zerocopy",
-]
-
-[[package]]
-name = "halfbrown"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c7ed2f2edad8a14c8186b847909a41fbb9c3eafa44f88bd891114ed5019da09"
-dependencies = [
- "hashbrown 0.16.1",
- "serde",
 ]
 
 [[package]]
@@ -4511,7 +4482,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4728,7 +4699,7 @@ dependencies = [
 [[package]]
 name = "oxicord"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "bytes",
  "oxicord_api_types",
@@ -4743,7 +4714,7 @@ dependencies = [
 [[package]]
 name = "oxicord_api_types"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "bitflags 2.13.2",
  "jiff 1.1.1",
@@ -4751,14 +4722,13 @@ dependencies = [
  "oxicord_snowflake",
  "serde",
  "serde_json",
- "serde_repr",
  "urlencoding",
 ]
 
 [[package]]
 name = "oxicord_builders"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "jiff 1.1.1",
  "oxicord_api_types",
@@ -4768,7 +4738,7 @@ dependencies = [
 [[package]]
 name = "oxicord_cache"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "dashmap",
  "oxicord_api_types",
@@ -4782,7 +4752,7 @@ dependencies = [
 [[package]]
 name = "oxicord_cdn"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "oxicord_snowflake",
  "url",
@@ -4791,7 +4761,7 @@ dependencies = [
 [[package]]
 name = "oxicord_gateway"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "fastrand",
  "futures-util",
@@ -4800,7 +4770,6 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "simd-json",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -4812,7 +4781,7 @@ dependencies = [
 [[package]]
 name = "oxicord_macros"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4822,10 +4791,9 @@ dependencies = [
 [[package]]
 name = "oxicord_rest"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "bytes",
- "dashmap",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -4842,9 +4810,18 @@ dependencies = [
 [[package]]
 name = "oxicord_snowflake"
 version = "0.1.0"
-source = "git+https://github.com/voctal/oxicord?rev=ec50a3ce2f724e75face24ea3589f42c104ad08e#ec50a3ce2f724e75face24ea3589f42c104ad08e"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "oxicord_utils"
+version = "0.1.0"
+source = "git+https://github.com/voctal/oxicord?rev=a01d58c0608570c78d37d32445b5c208077639cb#a01d58c0608570c78d37d32445b5c208077639cb"
+dependencies = [
+ "base64 0.22.1",
+ "oxicord_snowflake",
 ]
 
 [[package]]
@@ -5281,7 +5258,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5411,6 +5388,10 @@ name = "rangemap"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29c02dfcabcb2d496f41c9cdf9d5a33e115455225c68012e1a98f589e04dbffd"
+
+[[package]]
+name = "rate-limiter"
+version = "0.1.0"
 
 [[package]]
 name = "rav1e"
@@ -6056,7 +6037,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6115,7 +6096,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6464,19 +6445,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
-name = "simd-json"
-version = "0.19.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8f2e4d523646f7da6dde3983bd18ede0babc21c258ab708b3dd93ea0259719d"
-dependencies = [
- "halfbrown",
- "serde",
- "serde_json",
- "simdutf8",
- "value-trait",
-]
-
-[[package]]
 name = "simd_cesu8"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6564,7 +6532,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6804,10 +6772,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7331,7 +7299,7 @@ version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 dependencies = [
- "rand 0.10.5",
+ "rand 0.9.5",
 ]
 
 [[package]]
@@ -7578,18 +7546,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
-name = "value-trait"
-version = "0.12.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "545a3d7089f11f1741d12963c057adf9443fc24325110a6a6daf582e825fd51b"
-dependencies = [
- "float-cmp",
- "halfbrown",
- "itoa",
- "ryu",
-]
-
-[[package]]
 name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7785,7 +7741,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
