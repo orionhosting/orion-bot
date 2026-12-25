@@ -1,12 +1,11 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
+use oxicord::api::Api;
+use oxicord_api_types::v10::interactions::RestCreateApplicationCommandBody;
+use oxicord_builders::SlashCommandBuilder;
+use oxicord_snowflake::{ApplicationId, GuildId};
 use tracing::info;
-use twilight_http::Client;
-use twilight_model::{
-    application::command::{Command as DiscordCommand, CommandType},
-    id::{Id, marker::ApplicationMarker},
-};
 
 use super::{Command, CommandMeta};
 
@@ -38,39 +37,43 @@ impl<App: Send + Sync + 'static> CommandRegistry<App> {
     /// Register all slash commands (global + guilds).
     pub async fn register_global_commands(
         &self,
-        http: &Client,
-        application_id: Id<ApplicationMarker>,
+        api: &Api,
+        application_id: ApplicationId,
     ) -> Result<()> {
-        let mut global_cmds: Vec<DiscordCommand> = Vec::new();
-        let mut guild_cmds: HashMap<u64, Vec<DiscordCommand>> = HashMap::new();
+        let mut global_cmds: Vec<RestCreateApplicationCommandBody> = Vec::new();
+        let mut guild_cmds: HashMap<GuildId, Vec<RestCreateApplicationCommandBody>> =
+            HashMap::new();
 
         for cmd in self.all() {
             let meta = cmd.meta();
 
             match &meta.guilds {
-                None => global_cmds.push(build_discord_command(meta, application_id)),
+                None => global_cmds.push(build_discord_command(meta)),
                 Some(guild_ids) => {
                     for id in guild_ids {
                         guild_cmds
                             .entry(*id)
                             .or_default()
-                            .push(build_discord_command(meta, application_id));
+                            .push(build_discord_command(meta));
                     }
                 }
             }
         }
 
-        let interaction_client = http.interaction(application_id);
-
         let global_count = global_cmds.len();
         info!("Registering {} global slash commands...", global_count);
-        interaction_client.set_global_commands(&global_cmds).await?;
+        api.bulk_set_application_commands(application_id, global_cmds)
+            .await?;
         info!("Registered {} global slash commands", global_count);
 
         for (guild_id, cmds) in guild_cmds {
-            let id = Id::new(guild_id);
             let count = cmds.len();
-            interaction_client.set_guild_commands(id, &cmds).await?;
+            api.bulk_set_guild_application_commands(
+                application_id,
+                guild_id,
+                cmds.into_iter().map(|c| c.into()).collect(),
+            )
+            .await?;
             info!("Registered {} guild commands in guild {}", count, guild_id);
         }
 
@@ -78,26 +81,15 @@ impl<App: Send + Sync + 'static> CommandRegistry<App> {
     }
 }
 
-fn build_discord_command(
-    meta: &CommandMeta,
-    application_id: Id<ApplicationMarker>,
-) -> DiscordCommand {
-    DiscordCommand {
-        application_id: Some(application_id),
-        contexts: Some(meta.contexts.to_vec()),
-        default_member_permissions: None,
-        #[allow(deprecated)]
-        dm_permission: None,
-        description: meta.description.to_string(),
-        description_localizations: meta.description_localizations.clone(),
-        guild_id: None,
-        id: None,
-        integration_types: Some(meta.installations.to_vec()),
-        kind: CommandType::ChatInput,
-        name: meta.name.to_string(),
-        name_localizations: None,
-        nsfw: None,
-        options: meta.options.clone(),
-        version: Id::new(1),
+fn build_discord_command(meta: &CommandMeta) -> RestCreateApplicationCommandBody {
+    let mut builder = SlashCommandBuilder::new(meta.name, &meta.description)
+        .integration_types(meta.installations.to_vec())
+        .contexts(meta.contexts.to_vec())
+        .options(meta.options.to_vec());
+
+    if let Some(l) = &meta.description_localizations {
+        builder = builder.description_localizations(l.clone());
     }
+
+    builder.build()
 }

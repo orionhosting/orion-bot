@@ -13,7 +13,7 @@ mod ready;
 
 pub const ALLOWED_GATEWAY_EVENTS: EventFilter = EventFilter::of(&[
     GatewayDispatchEvent::Ready,
-    GatewayDispatchEvent::IntegrationCreate,
+    GatewayDispatchEvent::InteractionCreate,
     GatewayDispatchEvent::MessageCreate,
 ]);
 

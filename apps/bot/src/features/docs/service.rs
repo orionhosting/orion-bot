@@ -1,4 +1,3 @@
-use anyhow::Result;
 use serde::Deserialize;
 use std::time::Duration;
 use tracing::info;
@@ -27,7 +26,7 @@ pub struct DocumentationService {
 }
 
 impl DocumentationService {
-    pub(super) fn new(ctx: ServiceContext) -> Self {
+    pub(crate) fn new(ctx: ServiceContext) -> Self {
         Self {
             ctx,
             sitemap: MokaCache::builder()
@@ -38,7 +37,7 @@ impl DocumentationService {
     }
 
     /// Returns the cached docs sitemap.
-    pub async fn get_documentation_sitemap(&self) -> Result<Vec<DocPage>> {
+    pub async fn get_documentation_sitemap(&self) -> Result<Vec<DocPage>, reqwest::Error> {
         if let Some(pages) = self.sitemap.get(SITEMAP_KEY) {
             return Ok(pages);
         }

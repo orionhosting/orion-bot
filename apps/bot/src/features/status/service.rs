@@ -1,18 +1,19 @@
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
 use anyhow::Result;
-use builders::ContainerBuilder;
-use tracing::{info, warn};
-use twilight_model::{
-    channel::message::{
-        MessageFlags,
-        component::{Component, Container, SeparatorSpacingSize},
-    },
-    id::{Id, marker::ChannelMarker},
+use oxicord_api_types::v10::{
+    channel::{MessageFlags, RestCreateMessageBody, RestListMessagesQuery, RestUpdateMessageBody},
+    components::SeparatorSpacingSize,
 };
+use oxicord_builders::ContainerBuilder;
+use tracing::info;
 
 use crate::{
     config::{Config, Emojis, Palette},
+    schedule::spawn_every,
     services::ServiceContext,
 };
 
@@ -27,23 +28,17 @@ pub struct StatusService {
 }
 
 impl StatusService {
-    pub(super) fn new(ctx: ServiceContext) -> Self {
+    pub(crate) fn new(ctx: ServiceContext) -> Self {
         Self { ctx }
     }
 
-    pub(super) fn on_ready(&self) {
+    pub(crate) fn start(&self) {
         info!("StatusService ready");
 
-        let svc = StatusService::new(self.ctx.clone());
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(UPDATE_INTERVAL);
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                if let Err(e) = svc.tick().await {
-                    warn!("Status tick error: {e}");
-                }
-            }
+        let service = Arc::new(StatusService::new(self.ctx.clone()));
+        spawn_every("status_update", UPDATE_INTERVAL, move || {
+            let service = service.clone();
+            async move { service.tick().await }
         });
     }
 
@@ -82,30 +77,28 @@ impl StatusService {
             self.ping_url(&fr1_url),
         );
 
-        let components = vec![Component::Container(build_status_container(
+        let components = vec![build_status_container(
             domain_ping,
             panel_ping,
             docs_ping,
             bot_api_ping,
             api_ping,
             fr1_ping,
-        ))];
+        )];
 
-        let channel_id: Id<ChannelMarker> = Id::new(Config::get().status_channel_id);
+        let channel_id = Config::get().status_channel_id;
 
         // Find the previous status message (it's the only message in the
         // channel with the V2 flag set) and edit it
         let messages = self
             .ctx
-            .discord
-            .channel_messages(channel_id)
-            .limit(15)
-            .await?
-            .models()
+            .api
+            .list_messages(channel_id)
+            .with_query(RestListMessagesQuery::new().limit(15))
             .await?;
 
         let existing = messages.into_iter().find(|m| {
-            m.author.id.get() == self.ctx.application_id
+            m.author.id == self.ctx.application_id.cast()
                 && m.flags
                     .unwrap_or_else(MessageFlags::empty)
                     .contains(MessageFlags::IS_COMPONENTS_V2)
@@ -114,17 +107,21 @@ impl StatusService {
         match existing {
             Some(msg) => {
                 self.ctx
-                    .discord
-                    .update_message(channel_id, msg.id)
-                    .components(Some(&components))
+                    .api
+                    .update_message(
+                        channel_id,
+                        msg.id,
+                        RestUpdateMessageBody::new().components(components),
+                    )
                     .await?;
             }
             None => {
                 self.ctx
-                    .discord
-                    .create_message(channel_id)
-                    .components(&components)
-                    .flags(MessageFlags::IS_COMPONENTS_V2)
+                    .api
+                    .create_message(
+                        channel_id,
+                        RestCreateMessageBody::new().components_v2(components),
+                    )
                     .await?;
             }
         }
@@ -140,7 +137,7 @@ fn build_status_container(
     bot_api: Option<u64>,
     api: Option<u64>,
     fr1: Option<u64>,
-) -> Container {
+) -> ContainerBuilder {
     let fmt = |ms: Option<u64>| {
         ms.map(|ms| format!("{ms}ms"))
             .unwrap_or_else(|| "offline".into())
@@ -161,10 +158,10 @@ fn build_status_container(
 
     ContainerBuilder::new()
         .accent_color(Palette::PRIMARY.int)
-        .add_text_display(|d| d.content(format!("## {} Services Status", Emojis::LOGO)))
-        .add_media_gallery(|m| m.add_item_from_url(Config::BANNER_URL))
-        .add_text_display(|d| {
-            d.content(format!(
+        .text_display_with(format!("## {} Services Status", Emojis::LOGO), |d| d)
+        .media_gallery_with(|m| m.item_from_url(Config::BANNER_URL))
+        .text_display_with(
+            format!(
                 "> {} Orion Website: `{}`\n\
                  > {} Orion Panel: `{}`\n\
                  > {} Orion Docs: `{}`\n\
@@ -183,17 +180,20 @@ fn build_status_container(
                 fmt(api),
                 icon(fr1),
                 fmt(fr1),
-            ))
-        })
-        .add_text_display(|d| d.content(format!("> Next update <t:{next_update}:R>")))
-        .add_separator(|s| s.divider(false).spacing(SeparatorSpacingSize::Large))
-        .add_text_display(|d| d.content("Use the status page for more details about our services."))
-        .add_action_row(|row| {
-            row.add_button(|b| {
+            ),
+            |d| d,
+        )
+        .text_display_with(format!("> Next update <t:{next_update}:R>"), |d| d)
+        .separator_with(|s| s.divider(false).spacing(SeparatorSpacingSize::Large))
+        .text_display_with(
+            "Use the status page for more details about our services.",
+            |d| d,
+        )
+        .action_row_with(|row| {
+            row.button_with(|b| {
                 b.link(Config::STATUS_URL)
                     .label("Status Page")
-                    .custom_emoji(Emojis::PROPERTY_EID, false)
+                    .custom_emoji(Emojis::PROPERTY_ID)
             })
         })
-        .build()
 }

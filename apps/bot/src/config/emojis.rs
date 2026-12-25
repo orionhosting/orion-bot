@@ -18,7 +18,7 @@ macro_rules! emojis {
                 );
 
                 #[allow(dead_code)]
-                pub const [<$name _EID>]: EmojiId = EmojiId::new($debug_id);
+                pub const [<$name _ID>]: EmojiId = EmojiId::new($debug_id);
             }
 
             #[cfg(not(debug_assertions))]
@@ -30,7 +30,7 @@ macro_rules! emojis {
                     ">"
                 );
 
-                pub const [<$name _EID>]: EmojiId = EmojiId::new($release_id);
+                pub const [<$name _ID>]: EmojiId = EmojiId::new($release_id);
             }
         )*
     };
@@ -57,5 +57,6 @@ impl Emojis {
         DISCORD      => (1480032584540094607, 1481776188329427025), static;
         ONLINE       => (1481020115179798698, 1481041163074011380), static;
         DND          => (1481020113351213077, 1481041161652277494), static;
+        GITHUB       => (1585761155492614244, 1585761289408487565), static;
     }
 }
