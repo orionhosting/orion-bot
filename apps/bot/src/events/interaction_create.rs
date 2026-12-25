@@ -47,7 +47,7 @@ async fn handle_command(app: Arc<App>, ctx: SlashContext<'_>) {
         "Slash command",
     );
 
-    let Some(command) = app.commands.get(&command_name) else {
+    let Some(command) = app.commands.get(command_name) else {
         warn!("Unknown command: {command_name}");
         let err = CommandError::UnknownCommand(command_name.to_string());
         send_error_response(&app, ctx.interaction, ctx.has_sent_initial_response(), &err).await;
@@ -85,7 +85,7 @@ async fn handle_command(app: Arc<App>, ctx: SlashContext<'_>) {
 async fn handle_autocomplete(app: Arc<App>, ctx: AutocompleteContext<'_>) {
     let command_name = ctx.command_name();
 
-    let Some(command) = app.commands.get(&command_name) else {
+    let Some(command) = app.commands.get(command_name) else {
         return;
     };
 

@@ -18,7 +18,7 @@ pub async fn handle(app: Arc<App>, event: &GatewayMessageCreate) -> Result<()> {
         // Chatbot
         app.services
             .chatbot
-            .on_message(&message, guild_id, app.clone())
+            .on_message(message, guild_id, app.clone())
             .await;
     }
 

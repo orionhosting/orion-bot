@@ -10,6 +10,7 @@ macro_rules! emojis {
         $(
             #[cfg(debug_assertions)]
             paste::paste! {
+                #[allow(dead_code)]
                 pub const $name: &'static str = concat!(
                     emojis!(@prefix $kind),
                     "_:",
@@ -23,6 +24,7 @@ macro_rules! emojis {
 
             #[cfg(not(debug_assertions))]
             paste::paste! {
+                #[allow(dead_code)]
                 pub const $name: &'static str = concat!(
                     emojis!(@prefix $kind),
                     "_:",
@@ -30,6 +32,7 @@ macro_rules! emojis {
                     ">"
                 );
 
+                #[allow(dead_code)]
                 pub const [<$name _ID>]: EmojiId = EmojiId::new($release_id);
             }
         )*
