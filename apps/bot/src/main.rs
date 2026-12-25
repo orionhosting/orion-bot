@@ -17,7 +17,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use framework::CommandRegistry;
-use mimalloc::MiMalloc;
 use orion_api::OrionApiClient;
 use oxicord::api::Api;
 use oxicord_api_types::v10::{
@@ -41,12 +40,9 @@ use crate::{
     services::{ServiceContext, ServiceManager},
 };
 
-#[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
-
 rust_intl::load!(default = "en");
 
-#[tokio::main]
+#[tokio::main(worker_threads = 2)]
 async fn main() -> Result<()> {
     let _guard = logger::init_logger();
     dotenvy::dotenv().unwrap();

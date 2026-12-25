@@ -34,7 +34,6 @@ rig = { version = "0.47", default-features = false, features = [
 ] }
 paste = "1.0.15"
 rand = "0.9"
-mimalloc = "0.1.52"
 regex = "1.12"
 
 # env

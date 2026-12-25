@@ -37,9 +37,9 @@ oxicord_snowflake = { git = "https://github.com/voctal/oxicord", rev = "a01d58c0
 oxicord_utils = { git = "https://github.com/voctal/oxicord", rev = "a01d58c0608570c78d37d32445b5c208077639cb" }
 
 [profile.release]
-opt-level = 2
+opt-level = "z"
 panic = "abort"
-codegen-units = 16
-lto = "thin"
+codegen-units = 1
+lto = "fat"
 strip = true
 debug = false
