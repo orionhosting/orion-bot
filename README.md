@@ -11,7 +11,7 @@
 
 The source code of Orion Bot. The bot is present on the support but can be added to any account/server to access its commands anywhere.
 
-The bot uses [Twilight](https://github.com/twilight-rs/twilight) for the Discord client, [Rig](https://github.com/0xplaygrounds/rig) for the chatbot, [Axum](https://github.com/tokio-rs/axum) for the API, and [rust-intl](https://github.com/voctal/rust-intl) for translations.
+The bot uses our own library [Oxicord](https://github.com/voctal/oxicord) for the Discord client, [Rig](https://github.com/0xplaygrounds/rig) for the chatbot, [Axum](https://github.com/tokio-rs/axum) for the API, and [rust-intl](https://github.com/voctal/rust-intl) (also ours) for translations.
 
 The bot was originally written in TypeScript using discord.js, but was rewritten to reduce resource usage (RAM: ~120MB -> ~20MB, disk: ~700MB -> ~30MB). View old code [here](https://github.com/orionhosting/orion-bot/tree/776d7a4d7bb216e197fda7e719b2293a75f732d2).
 
@@ -22,8 +22,6 @@ The bot was originally written in TypeScript using discord.js, but was rewritten
 - The bot uses Orion API and the docs API, and Orion API also uses the bot API.
 
 - [dev] The `orion-api` crate is temporary until the official Rust API client is released.
-
-- [dev] Ideally the `framework` crate should be moved to its own repo and be framework-agnostic (serenity/twilight) with a `twilight` feature (if feasible).
 
 - [dev] The `locales` folder will have to be moved to the future `intl` repo.
 

@@ -1,4 +1,4 @@
-use twilight_model::id::{Id, marker::EmojiMarker};
+use oxicord_snowflake::EmojiId;
 
 /// A macro to generate the development & production emojis.
 macro_rules! emojis {
@@ -10,6 +10,7 @@ macro_rules! emojis {
         $(
             #[cfg(debug_assertions)]
             paste::paste! {
+                #[allow(dead_code)]
                 pub const $name: &'static str = concat!(
                     emojis!(@prefix $kind),
                     "_:",
@@ -18,13 +19,12 @@ macro_rules! emojis {
                 );
 
                 #[allow(dead_code)]
-                pub const [<$name _ID>]: u64 = $debug_id;
-                #[allow(dead_code)]
-                pub const [<$name _EID>]: Id<EmojiMarker> = Id::new($debug_id);
+                pub const [<$name _ID>]: EmojiId = EmojiId::new($debug_id);
             }
 
             #[cfg(not(debug_assertions))]
             paste::paste! {
+                #[allow(dead_code)]
                 pub const $name: &'static str = concat!(
                     emojis!(@prefix $kind),
                     "_:",
@@ -32,8 +32,8 @@ macro_rules! emojis {
                     ">"
                 );
 
-                pub const [<$name _ID>]: u64 = $release_id;
-                pub const [<$name _EID>]: Id<EmojiMarker> = Id::new($release_id);
+                #[allow(dead_code)]
+                pub const [<$name _ID>]: EmojiId = EmojiId::new($release_id);
             }
         )*
     };
@@ -60,5 +60,6 @@ impl Emojis {
         DISCORD      => (1480032584540094607, 1481776188329427025), static;
         ONLINE       => (1481020115179798698, 1481041163074011380), static;
         DND          => (1481020113351213077, 1481041161652277494), static;
+        GITHUB       => (1585761155492614244, 1585761289408487565), static;
     }
 }

@@ -1,20 +1,24 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use twilight_model::channel::Message;
+use oxicord_api_types::v10::gateway::GatewayMessageCreate;
 
 use crate::app::App;
 
-pub async fn handle(app: Arc<App>, message: Message) -> Result<()> {
-    if message.author.bot || message.webhook_id.is_some() {
+pub async fn handle(app: Arc<App>, event: &GatewayMessageCreate) -> Result<()> {
+    let message = &event.message;
+
+    // Ignores bot/webhooks
+    if message.author.is_bot() || message.webhook_id.is_some() {
         return Ok(());
     }
 
-    // Chatbot
-    if let Some(guild_id) = message.guild_id {
+    // In-guild handler
+    if let Some(guild_id) = event.guild_id {
+        // Chatbot
         app.services
             .chatbot
-            .on_message(&message, guild_id, app.clone())
+            .on_message(message, guild_id, app.clone())
             .await;
     }
 

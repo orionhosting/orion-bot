@@ -1,121 +1,146 @@
 mod api;
 mod app;
-mod commands;
 mod config;
 mod context;
 mod events;
+mod features;
+mod framework;
 mod localization;
 mod logger;
+mod prelude;
 mod remote_logger;
+mod schedule;
 mod services;
+mod telemetry;
 
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result};
-use framework::commands::CommandRegistry;
-use mimalloc::MiMalloc;
+use anyhow::Result;
+use framework::CommandRegistry;
 use orion_api::OrionApiClient;
-use tracing::{error, info};
-use twilight_cache_inmemory::{DefaultInMemoryCache, ResourceType};
-use twilight_gateway::{Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _};
-use twilight_http::Client as DiscordHttp;
-use twilight_model::gateway::{
-    payload::outgoing::UpdatePresence,
-    presence::{ActivityType, MinimalActivity, Status},
+use oxicord::api::Api;
+use oxicord_api_types::v10::{
+    channel::ApiMessage,
+    gateway::{GatewayActivity, GatewayActivityType, GatewayIntents, GatewayUpdatePresence},
+    user::PresenceStatus,
 };
+use oxicord_cache::{CacheConfig, InMemoryCache, ResourcePolicy};
+use oxicord_gateway::{Gateway, GatewayBuilder, GatewayEvent};
+use oxicord_rest::RestBuilder;
+use oxicord_snowflake::ApplicationId;
+use oxicord_utils::user_id_from_token;
+use tracing::{error, info};
 
 use crate::{
     api::start_api,
     app::App,
     config::Config,
-    events::handle_event,
+    events::{ALLOWED_GATEWAY_EVENTS, handle_event},
     remote_logger::RemoteLogger,
     services::{ServiceContext, ServiceManager},
 };
 
-#[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
-
 rust_intl::load!(default = "en");
 
-#[tokio::main]
+#[tokio::main(worker_threads = 2)]
 async fn main() -> Result<()> {
     let _guard = logger::init_logger();
     dotenvy::dotenv().unwrap();
-    let config = Config::init_from_env();
 
-    rustls::crypto::ring::default_provider()
+    // Config
+    let config = Config::init_from_env();
+    let bot_id: ApplicationId = user_id_from_token(&config.discord_token)
+        .expect("Invalid token")
+        .cast();
+    info!("Bot ID: {bot_id}");
+
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Failed to install rustls crypto provider");
 
-    // Http clients
-    let discord = Arc::new(DiscordHttp::new(config.discord_token.clone()));
+    // Discord API
+    let rest = Arc::new(
+        RestBuilder::default()
+            .token(config.discord_token.clone())
+            .build(),
+    );
+    let cache = Arc::new(InMemoryCache::with_config(
+        CacheConfig::new()
+            .with_users(ResourcePolicy::new().with_enabled(false))
+            .with_messages(
+                ResourcePolicy::new()
+                    .with_per_channel_capacity(20)
+                    .with_filter(|message: &ApiMessage| {
+                        message.channel_id == config.chatbot_channel_id
+                    }),
+            ),
+    ));
+    let api = Api::with_cache(rest.clone(), cache.clone());
 
-    let app_info = discord
-        .current_user_application()
-        .await
-        .context("Failed to fetch application info")?
-        .model()
-        .await
-        .context("Failed to deserialize application info")?;
-    info!("Application: {} (id: {})", app_info.name, app_info.id);
-
+    // Orion API
     let http = Arc::new(
         reqwest::ClientBuilder::new()
             .timeout(std::time::Duration::from_secs(10))
             .build()?,
     );
-    let commands = Arc::new(CommandRegistry::new(commands::all()));
-    let service_ctx = ServiceContext::new(app_info.id.get(), discord.clone(), http.clone());
     let orion_api = Arc::new(OrionApiClient::new(
         config.orion_api_token.clone(),
         http.clone(),
     ));
-    let discord_cache = DefaultInMemoryCache::builder()
-        .resource_types(
-            ResourceType::MESSAGE
-                | ResourceType::CHANNEL
-                | ResourceType::ROLE
-                | ResourceType::USER
-                | ResourceType::MEMBER,
-        )
-        .message_cache_size(10)
-        .build();
 
+    // Services
+    let service_ctx = ServiceContext::new(bot_id, api.clone(), http.clone());
+
+    // Gateway
+    let bot_info = api
+        .get_bot_gateway()
+        .await
+        .expect("Failed to fetch gateway bot info");
+
+    let gateway = GatewayBuilder::new(
+        config.discord_token.clone(),
+        GatewayIntents::GUILDS
+            | GatewayIntents::GUILD_MESSAGES
+            | GatewayIntents::GUILD_MEMBERS
+            | GatewayIntents::MESSAGE_CONTENT,
+    )
+    .bot_info(&bot_info)
+    .event_filter(ALLOWED_GATEWAY_EVENTS)
+    .presence(
+        // Bot status
+        GatewayUpdatePresence::new(PresenceStatus::Online).with_activity(GatewayActivity::new(
+            GatewayActivityType::Playing,
+            Config::DOMAIN.to_string(),
+        )),
+    )
+    .build()?;
+
+    // App
     let app = Arc::new(App::new(
-        app_info.id,
-        discord.clone(),
-        discord_cache,
-        commands,
-        http.clone(),
+        bot_id,
+        api.clone(),
+        cache,
+        gateway.handle(),
+        Arc::new(CommandRegistry::new(features::commands())),
         Arc::new(ServiceManager::new(service_ctx)),
-        Arc::new(RemoteLogger::new(discord.clone()).expect("Failed to create remote logger")),
+        Arc::new(RemoteLogger::new(api.clone()).expect("Failed to create remote logger")),
         orion_api,
     ));
 
-    run_app(app).await
+    run_app(app, gateway).await
 }
 
-async fn run_app(app: Arc<App>) -> Result<()> {
+async fn run_app(app: Arc<App>, mut gateway: Gateway) -> Result<()> {
     // Register commands
 
     app.commands
-        .register_global_commands(&app.discord, app.application_id)
+        .register_global_commands(&app.api, app.application_id)
         .await
-        .context("Failed to register slash commands")?;
+        .expect("Failed to register slash commands");
 
-    // Shard
+    // Services
 
-    let intents = Intents::GUILDS
-        | Intents::GUILD_MESSAGES
-        | Intents::GUILD_MEMBERS
-        | Intents::MESSAGE_CONTENT;
-
-    let mut shard = Shard::new(ShardId::ONE, Config::get().discord_token.clone(), intents);
-
-    // Ready
-
-    app.services.on_ready();
+    app.services.start();
 
     // API
 
@@ -126,42 +151,32 @@ async fn run_app(app: Arc<App>) -> Result<()> {
         }
     });
 
-    // Event handler
+    // Gateway
+
+    gateway.start()?;
 
     info!("Starting gateway connection");
-    while let Some(item) = shard.next_event(EventTypeFlags::all()).await {
-        let event = match item {
-            Ok(event) => event,
-            Err(source) => {
-                error!(?source, "error receiving gateway event");
-                continue;
+
+    while let Some((shard_id, event)) = gateway.next().await {
+        match event {
+            Ok(GatewayEvent::Dispatch(dispatch)) => {
+                app.discord_cache.apply_gateway_dispatch(&dispatch).await?;
+
+                let app = Arc::clone(&app);
+
+                tokio::spawn(async move {
+                    handle_event(app, shard_id, dispatch.data()).await;
+                });
             }
-        };
+            Ok(_) => {}
+            Err(error) => {
+                error!(fatal = ?error.is_fatal(), "[{shard_id}] Error receiving gateway event: {error}");
 
-        if matches!(event, Event::Ready(_)) {
-            // Presence
-            // TODO: this should be moved in ready.rs (but we need to Arc the shard)
-
-            let activity = MinimalActivity {
-                name: Config::DOMAIN.to_string(),
-                kind: ActivityType::Playing,
-                url: None,
-            };
-            let presence = UpdatePresence::new(vec![activity.into()], false, None, Status::Online)
-                .expect("Invalid presence");
-
-            shard.command(&presence);
+                if error.is_fatal() {
+                    break;
+                }
+            }
         }
-
-        app.discord_cache.update(&event);
-        app.set_gateway_latency(shard.latency().average()).await;
-
-        let app = app.clone();
-        tokio::spawn(async move {
-            if let Err(e) = handle_event(app, event).await {
-                error!("event handler error: {e:#}");
-            }
-        });
     }
 
     Ok(())
